@@ -1,0 +1,103 @@
+flowchart LR
+
+    subgraph ING["1. Entrada y preparación de datos"]
+        direction LR
+
+        A["Lote semanal de inmuebles"] --> B[(Datos crudos)]
+        B --> C["Validación de esquema y calidad"]
+        C --> D[(Dataset curado)]
+        D --> E["Ingeniería de variables"]
+    end
+
+    subgraph TRAIN["2. Entrenamiento y versionamiento"]
+        direction LR
+
+        T["Pipeline de entrenamiento"] --> U["Evaluación del modelo"]
+        U --> V[(Registro de modelos)]
+        V --> W["Versión aprobada"]
+    end
+
+    subgraph INFER["3. Inferencia batch semanal"]
+        direction LR
+
+        I["Pipeline de inferencia"] --> P[(Tabla histórica de predicciones)]
+        P --> Q["BI, análisis y negocio"]
+    end
+
+    subgraph MON["4. Monitoreo y retroalimentación"]
+        direction TB
+
+        R["Precio real conocido semanas después"] --> S[(Repositorio de ground truth)]
+
+        P --> H["Unión por uid y cohorte de predicción"]
+        S --> H
+
+        H --> M["Métricas de desempeño"]
+
+        E --> N["Métricas de data drift"]
+        REF[(Baseline de entrenamiento)] --> N
+
+        M --> K{"¿Desempeño y drift aceptables?"}
+        N --> K
+
+        K -->|Sí| L["Continuar operación"]
+        K -->|No| X["Alerta y análisis"]
+        X --> Y{"¿Reentrenar el modelo?"}
+
+        Y -->|Sí| T
+        Y -->|No| L
+    end
+
+    subgraph CTRL["5. Control transversal"]
+        direction LR
+
+        O["Orquestador batch semanal"]
+        EL["Evaluación de etiquetas maduras"]
+        RE["Reentrenamiento programado o activado por alerta"]
+        G["Logs, trazabilidad y versionamiento"]
+    end
+
+    E --> T
+    E --> I
+    W --> I
+
+    E -.->|Referencia histórica al entrenar| REF
+
+    O -.-> C
+    O -.-> I
+    O -.-> N
+
+    EL -.-> H
+
+    RE -.-> T
+
+    G -.-> C
+    G -.-> T
+    G -.-> I
+    G -.-> P
+    G -.-> M
+
+    classDef input fill:#E8F5E9,stroke:#2E7D32,color:#000;
+    classDef process fill:#E3F2FD,stroke:#1565C0,color:#000;
+    classDef storage fill:#FFF3E0,stroke:#EF6C00,color:#000;
+    classDef monitoring fill:#F3E5F5,stroke:#7B1FA2,color:#000;
+    classDef decision fill:#FFEBEE,stroke:#C62828,color:#000;
+    classDef control fill:#ECEFF1,stroke:#455A64,color:#000;
+
+    class A,R input;
+
+    class C,E,T,U,I,H,X,Y process;
+
+    class B,D,P,S,V,REF storage;
+
+    class Q,M,N,L monitoring;
+
+    class K decision;
+
+    class O,EL,RE,G,W control;
+
+    style ING fill:#F8FBFF,stroke:#1565C0,stroke-width:2px;
+    style TRAIN fill:#F8FBFF,stroke:#7B1FA2,stroke-width:2px;
+    style INFER fill:#F8FBFF,stroke:#2E7D32,stroke-width:2px;
+    style MON fill:#FFFBF5,stroke:#EF6C00,stroke-width:2px;
+    style CTRL fill:#F5F5F5,stroke:#455A64,stroke-width:2px;
