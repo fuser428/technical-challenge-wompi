@@ -2,7 +2,6 @@ import argparse
 import json
 from pathlib import Path
 
-import joblib
 import pandas as pd
 
 from sklearn.compose import ColumnTransformer
@@ -20,6 +19,7 @@ from sklearn.metrics import (
 )
 
 from xgboost import XGBClassifier
+from src.artifacts import build_metadata, ensure_export_available, export_artifacts
 from src.features import RealEstateFeatureEngineer
 
 
@@ -223,6 +223,8 @@ def evaluate_model(pipeline, X_test, y_test, n_classes):
 def train(input_path, config_path, output_dir):
     """Ejecuta el entrenamiento de extremo a extremo."""
 
+    output_dir = resolve_path(output_dir)
+    ensure_export_available(output_dir)
     config = load_config(config_path)
 
     df = pd.read_csv(resolve_path(input_path))
@@ -270,67 +272,23 @@ def train(input_path, config_path, output_dir):
     for metric, value in metrics.items():
         print(f"{metric}: {value:.4f}")
 
-    output_dir = resolve_path(output_dir)
-
-    output_dir.mkdir(
-        parents=True,
-        exist_ok=True,
+    metadata = build_metadata(
+        pipeline,
+        target=target,
+        target_order=target_order,
+        base_features=BASE_FEATURES,
+        excluded_features=config["excluded_features"],
+        engineered_numeric_features=ENGINEERED_NUMERIC_FEATURES,
+        engineered_categorical_features=ENGINEERED_CATEGORICAL_FEATURES,
+        random_state=config["random_state"],
+        reference_year=config["reference_year"],
+        test_size=config["test_size"],
+        training_records=len(X_train),
+        test_records=len(X_test),
+        test_metrics=metrics,
+        optuna_history=config.get("optuna_history"),
     )
-
-    model_path = (
-        output_dir / "price_range_xgboost_pipeline.joblib"
-    )
-
-    metadata_path = (
-        output_dir / "price_range_xgboost_metadata.json"
-    )
-
-    if model_path.exists() or metadata_path.exists():
-        raise FileExistsError(
-            "Ya existen artefactos en el directorio de salida. "
-            "Selecciona otro directorio."
-        )
-
-    metadata = {
-        "model_name": (
-            "XGBoost with feature engineering and Optuna"
-        ),
-        "target": target,
-        "target_order": target_order,
-        "base_features": BASE_FEATURES,
-        "excluded_features": config["excluded_features"],
-        "engineered_numeric_features": (
-            ENGINEERED_NUMERIC_FEATURES
-        ),
-        "engineered_categorical_features": (
-            ENGINEERED_CATEGORICAL_FEATURES
-        ),
-        "random_state": config["random_state"],
-        "reference_year": config["reference_year"],
-        "test_size": config["test_size"],
-        "training_records": len(X_train),
-        "test_records": len(X_test),
-        "selection_metric": "f1_macro",
-        "model_params": config["model_params"],
-        "test_metrics": {
-            metric: float(value)
-            for metric, value in metrics.items()
-        },
-    }
-
-    joblib.dump(pipeline, model_path)
-
-    with open(
-        metadata_path,
-        "w",
-        encoding="utf-8",
-    ) as file:
-        json.dump(
-            metadata,
-            file,
-            indent=4,
-            ensure_ascii=False,
-        )
+    model_path, metadata_path = export_artifacts(pipeline, output_dir, metadata)
 
     print(f"\nModelo guardado en: {model_path}")
     print(f"Metadatos guardados en: {metadata_path}")
