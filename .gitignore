@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Datos de la prueba: no versionar
+data/*
+!data/.gitkeep
+
+# Archivos generados
+reports/generated/
+predictions/
+
+**/catboost_info/
