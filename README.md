@@ -2,13 +2,11 @@
 
 Solución reproducible para la prueba técnica de Científico de Datos de Wompi.
 
-## Arquitectura de la solución
+## Prototipo y arquitectura productiva
 
-La solución está diseñada para ejecutarse semanalmente en modo batch. Incluye preparación de datos, entrenamiento y versionamiento del modelo, inferencia, almacenamiento histórico de predicciones y monitoreo posterior.
+El prototipo implementado se ejecuta localmente. Incluye validación de datos, ingeniería de variables, entrenamiento y evaluación, exportación del pipeline con sus metadatos e inferencia batch sobre archivos CSV.
 
-El código fuente del diagrama está en [docs/architecture.mmd](docs/architecture.mmd).
-
-[Ver diagrama de arquitectura en PDF](docs/architecture.pdf)
+La arquitectura productiva propuesta describe la operación semanal. Contempla orquestación, registro y aprobación de modelos, almacenamiento histórico de predicciones, seguimiento del desempeño con etiquetas que llegan después y monitoreo de cambios en los datos. El despliegue de esos componentes forma parte del trabajo futuro. [Diagrama Mermaid](docs/architecture.mmd) · [Diagrama en PDF](docs/architecture.pdf)
 
 ## Datos
 
@@ -20,7 +18,7 @@ data/challenge_train.csv
 
 ## Entorno y dependencias
 
-Se recomienda utilizar Python 3.12 o superior.
+El proyecto fue desarrollado y validado con Python 3.12.2. Se recomienda utilizar esta versión para garantizar la mayor compatibilidad con el pipeline serializado.
 
 ```bash
 python -m venv .venv
@@ -45,6 +43,7 @@ technical-challenge-wompi/
 ├── skills/
 ├── src/
 │   ├── __init__.py
+│   ├── artifacts.py
 │   ├── features.py
 │   ├── train.py
 │   └── predict.py
@@ -65,16 +64,17 @@ El modelo se puede reproducir desde la terminal sin ejecutar el notebook:
 python -m src.train \
   --input data/challenge_train.csv \
   --config configs/model_config.json \
-  --output-dir reports/generated/retrained_model
+  --output-dir models/retrained_model
 ```
+El entrenamiento genera un nuevo artefacto dentro de models/retrained_model/, sin sobrescribir el modelo aprobado incluido en el repositorio.
 
-Los hiperparámetros seleccionados mediante Optuna se encuentran versionados en [configs/model_config.json](configs/model_config.json).
+Los hiperparámetros y las métricas históricas del estudio de Optuna se encuentran versionados en [configs/model_config.json](configs/model_config.json). El comando usa los hiperparámetros fijos y conserva los resultados del estudio como referencia cuando coinciden con los parámetros elegidos.
 
 El entrenamiento utiliza una separación estratificada 80/20 y una semilla fija de 42.
 
 Se verificó que el modelo reentrenado reproduce las métricas, las predicciones y las probabilidades del modelo aprobado.
 
-El directorio de salida debe estar libre de artefactos previos para evitar sobrescrituras accidentales.
+El entrenamiento y el notebook comparten el exportador de [`src/artifacts.py`](src/artifacts.py). El módulo construye metadatos con un esquema común, calcula el SHA-256 del pipeline y rechaza destinos ocupados. El notebook exporta en `reports/generated/notebook_model/` y el entrenamiento usa `--output-dir`.
 
 ### Experimentación
 
@@ -87,6 +87,12 @@ Para abrirlo:
 ```bash
 jupyter notebook notebooks/01_data_exploration.ipynb
 ```
+
+### Experimento con TF-IDF
+
+Añadir TF-IDF de `description` a la regresión logística estructurada elevó el macro F1 de `0.4489` a `0.5057` en validación cruzada, con los mismos folds y la misma configuración del clasificador. El resultado muestra que el texto aportó señal en ese experimento.
+
+Se eligió el XGBoost estructurado con ingeniería de variables y Optuna, cuyo macro F1 medio en validación cruzada fue de `0.6315`. La decisión también tuvo en cuenta el riesgo de fuga de información cuando un anuncio revela el rango de precio y la complejidad adicional de mantener un pipeline de texto.
 
 ## Modelo final
 
@@ -111,6 +117,8 @@ Los metadatos del modelo se encuentran en:
 models/price_range_xgboost_metadata.json
 ```
 
+El JSON versiona el esquema e incluye las variables esperadas (`base_features`), las etiquetas (`target_order`), los parámetros, las métricas y el SHA-256 del `.joblib`. Las exportaciones nuevas registran las versiones de Python y las dependencias principales al exportar. Para el modelo aprobado se registra el entorno en el que se verificó el artefacto existente.
+
 ## Inferencia
 
 Para generar predicciones sobre un archivo CSV:
@@ -121,18 +129,21 @@ python src/predict.py \
   --output predictions/sample_predictions.csv
 ```
 
-También se puede especificar un modelo diferente:
+También se puede especificar un modelo diferente y su JSON:
 
 ```bash
 python src/predict.py \
   --input ruta/entrada.csv \
   --output ruta/predicciones.csv \
-  --model models/price_range_xgboost_pipeline.joblib
+  --model ruta/modelo_pipeline.joblib \
+  --metadata ruta/modelo_metadata.json
 ```
+
+Sin `--metadata`, se busca el JSON junto al modelo. Por ejemplo, `modelo_pipeline.joblib` usa `modelo_metadata.json`. Antes de deserializar, la inferencia comprueba que el SHA-256 del archivo coincide con el registrado en el JSON. Carga artefactos `joblib` y sus metadatos únicamente de fuentes confiables.
 
 ### Entrada
 
-El archivo de entrada debe contener las siguientes variables:
+El CSV debe contener las variables de `base_features`. Para el modelo aprobado son:
 
 - `city`
 - `homeType`
@@ -157,7 +168,9 @@ El archivo de predicciones contiene:
 - `uid`, cuando está disponible;
 - `priceRange_prediction`;
 - `prediction_confidence`;
-- probabilidad estimada para cada rango de precio.
+- una columna `prob_<rango>` por etiqueta en `target_order`.
+
+La etiqueta en la posición `i` de `target_order` corresponde a la clase entera `i`. La inferencia valida `classes_` y ordena las columnas de `predict_proba` según esa correspondencia.
 
 ## Resultados del modelo final
 
@@ -178,14 +191,14 @@ Los errores se concentran principalmente entre rangos de precio adyacentes, lo c
 
 ## Pruebas automatizadas
 
-El proyecto incorpora 17 pruebas automatizadas mediante `unittest`, distribuidas de la siguiente manera:
+El proyecto incorpora 26 pruebas automatizadas mediante `unittest`, distribuidas de la siguiente manera:
 
 | Componente | Pruebas |
 |---|---:|
 | Ingeniería de variables | 5 |
-| Inferencia | 6 |
-| Entrenamiento | 6 |
-| **Total** | **17** |
+| Inferencia | 12 |
+| Entrenamiento y exportación | 9 |
+| **Total** | **26** |
 
 Las pruebas comprueban:
 
@@ -195,7 +208,8 @@ Las pruebas comprueban:
 - Manejo de denominadores iguales a cero.
 - Generación de predicciones y probabilidades válidas.
 - Conservación del identificador `uid`.
-- Entrenamiento y serialización del pipeline.
+- Entrenamiento y serialización del pipeline, incluido el rechazo de destinos ocupados.
+- Rechazo de metadatos incompatibles y correspondencia entre clases y probabilidades con un orden alternativo.
 
 Para ejecutar todas las pruebas:
 
@@ -205,31 +219,30 @@ python -m unittest discover -s tests -v
 
 Las pruebas utilizan datos sintéticos y no requieren el dataset original.
 
-Resultado de la validación local: **17 de 17 pruebas exitosas**.
+La última ejecución local verificada registró **26 de 26 pruebas exitosas**.
 
 ## Limitaciones
 
 - El dataset contiene aproximadamente diez mil registros.
 - El objetivo corresponde a rangos discretos y no a un precio continuo.
-- La variable `description` no se incorporó al modelo final porque el experimento TF-IDF presentó menor desempeño.
-- Las coordenadas geográficas pueden perder capacidad predictiva si cambia la distribución territorial de los inmuebles.
-- No se realizó una validación temporal porque el dataset no contiene una fecha de corte adecuada.
+- El EDA supervisado exploró asociaciones con `priceRange` en todo el dataset antes de la partición. Esas observaciones pudieron influir en el diseño de variables, aunque el preprocesamiento se ajustó dentro de los folds de entrenamiento.
+- Durante el desarrollo se evaluaron varias alternativas sobre el mismo conjunto de prueba. El criterio de Optuna fue el macro F1 de validación cruzada sobre entrenamiento, y las métricas finales corresponden a un conjunto de prueba consultado en iteraciones previas.
+- Austin concentra el 98.98 % de los registros. La partición aleatoria estratificada estima el desempeño dentro de esta muestra y deja sin verificar la generalización a otros períodos o regiones.
+- Las probabilidades del clasificador carecen de calibración explícita. `prediction_confidence` representa la mayor probabilidad estimada por el modelo para cada fila.
 - La clase `350000-450000` presenta mayor dificultad de separación.
 
 ## Declaración de uso de inteligencia artificial
 
-Se utilizó asistencia de inteligencia artificial durante el desarrollo, siguiendo las skills versionadas dentro del repositorio:
+Se utilizaron ChatGPT y Codex integrado en Visual Studio Code como herramientas de asistencia durante el desarrollo. El flujo de trabajo se estructuró mediante las skills versionadas en el repositorio, que orientaron la generación de código, la experimentación, la documentación y las revisiones técnicas. Las propuestas fueron evaluadas con mi criterio profesional, ejecutadas y verificadas en el entorno local antes de su incorporación al repositorio.
 
-- `statistical-eda`;
-- `ml-modeling`;
-- `ml-evaluation`;
-- `ml-software-engineering`;
-- `mlops-architect`;
-- `ml-technical-reviewer`.
-
-Estas skills guiaron el análisis exploratorio, la selección y evaluación de modelos, la ingeniería de variables, la organización del código, la definición de la arquitectura y la revisión técnica del notebook.
-
-La inteligencia artificial se utilizó como apoyo para estructurar el proyecto, proponer alternativas metodológicas, revisar código y mejorar la documentación. Todas las decisiones finales, ejecuciones, métricas y validaciones fueron realizadas y verificadas en el entorno local del proyecto.
+| Skill | Entregable | Archivos |
+|---|---|---|
+| [`statistical-eda`](skills/statistical-eda/SKILL.md) | Validación inicial, perfiles de variables y análisis exploratorio | [Notebook, secciones 1 y 2](notebooks/01_data_exploration.ipynb), [diccionario de datos](docs/data_dictionary.md) |
+| [`ml-modeling`](skills/ml-modeling/SKILL.md) | Baselines, experimento TF-IDF, benchmark y selección de hiperparámetros | [Notebook, secciones 3 a 8](notebooks/01_data_exploration.ipynb), [configuración del modelo](configs/model_config.json) |
+| [`ml-evaluation`](skills/ml-evaluation/SKILL.md) | Métricas finales, resultados por clase y matriz de confusión | [Notebook, sección 9](notebooks/01_data_exploration.ipynb), [metadatos del modelo](models/price_range_xgboost_metadata.json) |
+| [`ml-software-engineering`](skills/ml-software-engineering/SKILL.md) | Ingeniería de variables, comandos de entrenamiento e inferencia, exportación y pruebas | [`src/features.py`](src/features.py), [`src/train.py`](src/train.py), [`src/predict.py`](src/predict.py), [`src/artifacts.py`](src/artifacts.py), [pruebas](tests/) |
+| [`mlops-architect`](skills/mlops-architect/SKILL.md) | Diseño propuesto para inferencia semanal, versionamiento y monitoreo | [Diagrama Mermaid](docs/architecture.mmd), [diagrama en PDF](docs/architecture.pdf) |
+| [`ml-technical-reviewer`](skills/ml-technical-reviewer/SKILL.md) | Revisión de consistencia, exposición de registros y limitaciones metodológicas | [Limitaciones del README](#limitaciones), [conclusiones y salidas agregadas del notebook](notebooks/01_data_exploration.ipynb) |
 
 ## Próximos pasos
 
