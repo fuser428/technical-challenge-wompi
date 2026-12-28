@@ -31,15 +31,27 @@ pip install -r requirements.txt
 
 ```text
 technical-challenge-wompi/
+├── configs/
+│   └── model_config.json
 ├── data/
 ├── docs/
+│   ├── architecture.mmd
+│   ├── architecture.pdf
+│   └── data_dictionary.md
 ├── models/
 ├── notebooks/
+│   └── 01_data_exploration.ipynb
 ├── reports/
+├── skills/
 ├── src/
+│   ├── __init__.py
 │   ├── features.py
+│   ├── train.py
 │   └── predict.py
 ├── tests/
+│   ├── test_features.py
+│   ├── test_train.py
+│   └── test_predict.py
 ├── AGENTS.md
 ├── README.md
 └── requirements.txt
@@ -47,30 +59,34 @@ technical-challenge-wompi/
 
 ## Entrenamiento
 
-El entrenamiento y la evaluación se encuentran en:
+El modelo se puede reproducir desde la terminal sin ejecutar el notebook:
 
-```text
-notebooks/01_data_exploration.ipynb
+```bash
+python -m src.train \
+  --input data/challenge_train.csv \
+  --config configs/model_config.json \
+  --output-dir reports/generated/retrained_model
 ```
 
-El notebook incluye:
+Los hiperparámetros seleccionados mediante Optuna se encuentran versionados en [configs/model_config.json](configs/model_config.json).
 
-- análisis exploratorio;
-- validación de calidad de datos;
-- benchmark de modelos;
-- experimento TF-IDF;
-- ingeniería de variables geográficas e inmobiliarias;
-- optimización de XGBoost con Optuna;
-- evaluación final;
-- exportación del pipeline y sus metadatos.
+El entrenamiento utiliza una separación estratificada 80/20 y una semilla fija de 42.
 
-Para abrir el notebook:
+Se verificó que el modelo reentrenado reproduce las métricas, las predicciones y las probabilidades del modelo aprobado.
+
+El directorio de salida debe estar libre de artefactos previos para evitar sobrescrituras accidentales.
+
+### Experimentación
+
+El análisis exploratorio, el benchmark de modelos, la ingeniería de variables y la optimización con Optuna están documentados en:
+
+[Notebook de análisis y modelado](notebooks/01_data_exploration.ipynb)
+
+Para abrirlo:
 
 ```bash
 jupyter notebook notebooks/01_data_exploration.ipynb
 ```
-
-Después de abrirlo, ejecuta las celdas en orden.
 
 ## Modelo final
 
@@ -159,6 +175,37 @@ La evaluación se realizó sobre un conjunto de prueba de 1,998 registros.
 El mejor desempeño por clase se obtuvo en `650000+`, con un F1 de `0.7901`. La clase más difícil fue `350000-450000`, con un F1 de `0.5550`.
 
 Los errores se concentran principalmente entre rangos de precio adyacentes, lo cual es consistente con la naturaleza ordinal de `priceRange`.
+
+## Pruebas automatizadas
+
+El proyecto incorpora 17 pruebas automatizadas mediante `unittest`, distribuidas de la siguiente manera:
+
+| Componente | Pruebas |
+|---|---:|
+| Ingeniería de variables | 5 |
+| Inferencia | 6 |
+| Entrenamiento | 6 |
+| **Total** | **17** |
+
+Las pruebas comprueban:
+
+- Cálculo correcto de las variables derivadas.
+- Conservación de las referencias geográficas durante la inferencia.
+- Validación del esquema de entrada.
+- Manejo de denominadores iguales a cero.
+- Generación de predicciones y probabilidades válidas.
+- Conservación del identificador `uid`.
+- Entrenamiento y serialización del pipeline.
+
+Para ejecutar todas las pruebas:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Las pruebas utilizan datos sintéticos y no requieren el dataset original.
+
+Resultado de la validación local: **17 de 17 pruebas exitosas**.
 
 ## Limitaciones
 
