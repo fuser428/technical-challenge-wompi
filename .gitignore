@@ -229,3 +229,5 @@ data/*
 # Archivos generados
 reports/generated/
 predictions/
+
+**/catboost_info/

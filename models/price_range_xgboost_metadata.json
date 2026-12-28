@@ -1,0 +1,70 @@
+{
+  "model_name": "XGBoost with feature engineering and Optuna",
+  "target": "priceRange",
+  "target_order": [
+    "0-250000",
+    "250000-350000",
+    "350000-450000",
+    "450000-650000",
+    "650000+"
+  ],
+  "excluded_features": [
+    "uid",
+    "description"
+  ],
+  "base_features": [
+    "city",
+    "homeType",
+    "latitude",
+    "longitude",
+    "garageSpaces",
+    "hasSpa",
+    "yearBuilt",
+    "numOfPatioAndPorchFeatures",
+    "lotSizeSqFt",
+    "avgSchoolRating",
+    "MedianStudentsPerTeacher",
+    "numOfBathrooms",
+    "numOfBedrooms"
+  ],
+  "engineered_numeric_features": [
+    "latitude_centered",
+    "longitude_centered",
+    "geo_distance_km",
+    "property_age",
+    "lot_size_log1p",
+    "lot_per_bedroom",
+    "lot_per_bathroom",
+    "bathrooms_per_bedroom",
+    "total_rooms",
+    "garage_per_bedroom",
+    "school_quality_index",
+    "spa_bathroom_interaction"
+  ],
+  "engineered_categorical_features": [
+    "geo_quadrant"
+  ],
+  "random_state": 42,
+  "selection_metric": "f1_macro",
+  "optuna_n_trials": 100,
+  "cross_validation_f1_macro": 0.6315146652398879,
+  "best_params": {
+    "n_estimators": 600,
+    "max_depth": 6,
+    "learning_rate": 0.02223601398200319,
+    "subsample": 0.7000220238019329,
+    "colsample_bytree": 0.8160765463682665,
+    "min_child_weight": 7,
+    "gamma": 0.32551737748468595,
+    "reg_alpha": 0.0048908988325545065,
+    "reg_lambda": 0.5511233048392035
+  },
+  "test_metrics": {
+    "accuracy": 0.6456456456456456,
+    "balanced_accuracy": 0.6425325949366645,
+    "macro_f1": 0.6511654765440562,
+    "log_loss": 0.8788306713104248,
+    "ordinal_mae": 0.4014014014014014,
+    "quadratic_weighted_kappa": 0.8403637404168819
+  }
+}
